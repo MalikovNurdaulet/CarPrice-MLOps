@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🏙️ Deposit Analytics & Forecast
+# 🏙️ A web service for forecasting the price of cars.
 ### 
 
 **Студент:** Маликов Нурдаулет  
@@ -12,8 +12,7 @@
 </div>
 
 ## Цель проекта
-Веб-сервис прогнозирования стоимости подержанных автомобилей на основе машинного обучения.
-
+t
 ## Основные задачи
 - PostgreSQL
 - Random Forest и CatBoost
