@@ -17,5 +17,30 @@ services:
       timeout: 5s
       retries: 10
 
+  trainer:
+    build:
+      context: .
+      dockerfile: service/Dockerfile
+
+    image: carprice:local
+
+    env_file:
+      - .env
+
+    environment:
+      POSTGRES_HOST: db
+      MODEL_DIR: ${MODEL_DIR:-/models}
+
+    volumes:
+      - models_data:${MODEL_DIR:-/models}
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    profiles:
+      - training
+
 volumes:
   postgres_data:
+  models_data:
