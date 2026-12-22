@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CarPrice — A/B-эксперимент</title>
+<style>
+:root{--accent:#e2206f;--ink:#1d1d1d;--muted:#666;--border:#dedede}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#fff;font-family:"Open Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px;line-height:1.5}
+main{max-width:1100px;margin:auto;padding:45px 40px 50px}
+header{display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:2px solid var(--ink);padding-bottom:16px;margin-bottom:34px}
+.brand{font-weight:800;font-size:23px;letter-spacing:-1.2px}.brand span{color:var(--accent)}a{color:var(--ink);text-underline-offset:3px}
+h1{font-size:30px;letter-spacing:-.7px;line-height:1.2;margin:0 0 8px}h2{font-size:16px;margin:30px 0 12px}p{color:var(--muted);font-size:13px;margin:0 0 15px}
+button{font:inherit;font-size:13px;font-weight:650;border:1px solid var(--accent);padding:10px 15px;background:var(--accent);color:white;border-radius:2px;cursor:pointer}button:disabled{background:#eee;border-color:#ddd;color:#777;cursor:not-allowed}
+.topline{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--border);margin:20px 0}
+.cell{padding:14px 17px;border-right:1px solid var(--border)}.cell:last-child{border:0}.label{display:block;font-size:11px;color:var(--muted);margin-bottom:5px}.value{font-size:18px;font-weight:750;overflow-wrap:anywhere}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--border);border-top:3px solid var(--accent);margin-bottom:20px}.kpis .value{font-size:25px;color:#a31551;font-variant-numeric:tabular-nums}
+.table-wrap{border:1px solid var(--border);overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:11px 14px;white-space:nowrap;border-bottom:1px solid #ededed}th{background:#f7f6f6;font-size:12px;color:var(--muted)}th:first-child,td:first-child{text-align:left}tr:last-child td{border:0}
+td:last-child{color:#a31551;font-weight:650}
+.power-cell{width:45%;min-width:150px}.bar-row{display:flex;gap:8px;align-items:center}.track{height:8px;background:#eee;flex:1;position:relative}.bar{height:100%;background:var(--accent)}.target{position:absolute;left:80%;height:14px;top:-3px;width:1px;background:#1d1d1d}
+.note{font-size:12px;color:var(--muted);margin:10px 0 15px}.result{border:1px solid var(--border);padding:15px 17px;margin-top:15px}
+footer{border-top:1px solid var(--border);margin-top:35px;padding-top:15px;font-size:11px;color:var(--muted)}[hidden]{display:none!important}
+@media(max-width:650px){main{padding:26px 18px}.meta,.kpis{grid-template-columns:1fr}.cell{border-right:0;border-bottom:1px solid var(--border)}h1{font-size:25px}.topline{align-items:start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand">Car<span>Price.</span></div><a href="./">Вернуться к оценке</a></header>
+<div class="topline"><h1>Статистика A/B-эксперимента</h1><button id="reload">Обновить</button></div>
+<p>Офлайн-валидация критерия и наблюдение за фиксированным онлайн-экспериментом.</p>
+<p id="status" role="status" aria-live="polite">Загрузка…</p>
+<div id="report" hidden>
+<div class="meta">
+ <div class="cell"><span class="label">Эксперимент</span><strong class="value" id="experiment"></strong></div>
+ <div class="cell"><span class="label">Режим и версия</span><strong class="value" id="mode"></strong><p class="note" id="modelVersion"></p></div>
+ <div class="cell"><span class="label">Фиксированная дата анализа</span><strong class="value" id="analysisDate"></strong><p class="note" id="endDate"></p></div>
+</div>
+<h2>Историческая подготовка</h2>
+<p>Прокси-единица: уникальная конфигурация автомобиля из отложенного теста, не реальный посетитель.</p>
+<div class="kpis">
+ <div class="cell"><span class="label">Ложные прокрасы A/A</span><strong class="value" id="aa"></strong><p class="note" id="aaNote"></p></div>
+ <div class="cell"><span class="label">MDE при текущей исторической выборке</span><strong class="value" id="mde"></strong><p class="note" id="mdeNote"></p></div>
+ <div class="cell"><span class="label">Расчётная выборка на группу</span><strong class="value" id="required"></strong><p class="note" id="requiredNote"></p></div>
+</div>
+<h2>Мощность: 1 000 симуляций</h2>
+<div class="table-wrap"><table><thead><tr><th>Снижение MAE</th><th class="power-cell">Мощность · цель 80%</th><th>Расчёт n на группу</th></tr></thead><tbody id="powerRows"></tbody></table></div>
+<div class="result">
+ <strong>Парный bootstrap исторических ошибок</strong>
+ <p class="note" id="offline"></p>
+</div>
+<h2>Онлайн-эксперимент: трафик и защитные метрики</h2>
+<p id="balance" class="note"></p>
+<div class="table-wrap"><table><thead><tr><th>Показатель</th><th>Группа A</th><th>Группа B</th></tr></thead><tbody id="onlineRows"></tbody></table></div>
+<div class="result">
+ <strong>Финальный анализ</strong>
+ <p id="decision" class="note" aria-live="polite"></p>
+ <p id="finalStats" class="note"></p>
+</div>
+</div>
+<footer>Фактические цены сообщают сами посетители; возможны смещение обратной связи и различия между историческими конфигурациями и реальными пользователями. Время ответа измеряется на сервере до записи лога, а при полном отказе БД ошибка может не попасть в журнал. Прогнозы за пределами периода A/B не включаются в эксперимент.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const fmt=(x,d=2)=>x==null?"—":new Intl.NumberFormat("ru-RU",{maximumFractionDigits:d}).format(x);
+const pct=x=>x==null?"—":fmt(x*100,1)+"%";
+const date=x=>new Date(x).toLocaleString("ru-RU",{dateStyle:"medium",timeStyle:"short"});
+function td(text){const el=document.createElement("td");el.textContent=text;return el}
+const decisions={
+ waiting_for_fixed_analysis_date:"Основной результат закрыт до заранее назначенной даты анализа. Доступны технические показатели и прогресс сбора данных.",
+ technical_aa_only:"A/A — техническая проверка маршрутизации; обе группы получили Random Forest.",
+ insufficient_feedback:"Недостаточно посетителей с фактической ценой. Статистически обоснованного вывода нет.",
+ B_supported_review_feedback_bias:"По заранее заданным критериям результат поддерживает B. Перед публикацией проверьте смещение добровольной обратной связи.",
+ no_promotion_on_available_evidence:"Имеющихся данных недостаточно для решения о публикации B по заданным правилам."
+};
+function render(data){
+ const e=data.experiment,d=e.design;
+ $("experiment").textContent=e.experiment_id;
+ $("mode").textContent=e.mode==="aa"?"A/A · оба Random Forest":"A/B · Random Forest / CatBoost";
+ $("modelVersion").textContent=e.model_version;
+ $("analysisDate").textContent=date(e.analysis_at);
+ $("endDate").textContent="Приём новых прогнозов до "+date(e.ends_at);
+ $("aa").textContent=pct(d.aa_false_rate);
+ $("aaNote").textContent=d.aa_false_count+" из "+d.iterations+"; ожидаемый диапазон "+d.aa_expected_count_interval.join("–")+". "+(d.aa_pass?"Калибровка пройдена.":"Требуется проверка критерия.");
+ $("mde").textContent=fmt(d.mde_pct_at_simulated_n,1)+"%";
+ $("mdeNote").textContent=fmt(d.simulated_per_group,0)+" исторических единиц на группу";
+ $("required").textContent=fmt(d.required_per_group,0);
+ $("requiredNote").textContent="Для эффекта "+fmt(d.target_effect_pct)+"%, мощность 80%, α = 5%. Приближённая оценка.";
+ $("powerRows").replaceChildren();
+ for(const row of d.power_rows){
+  const tr=document.createElement("tr");tr.append(td(fmt(row.effect_pct)+"%"));
+  const c=td("");const r=document.createElement("div");r.className="bar-row";const t=document.createElement("div");t.className="track";const b=document.createElement("div");b.className="bar";b.style.width=(100*row.power)+"%";const mark=document.createElement("span");mark.className="target";t.append(b,mark);r.append(t,document.createTextNode(pct(row.power)));c.append(r);tr.append(c,td(fmt(row.required_per_group,0)));$("powerRows").append(tr);
+ }
+ $("offline").textContent="MAE A: "+fmt(d.offline_mae_A)+" · MAE B: "+fmt(d.offline_mae_B)+" · B − A: "+fmt(d.offline_paired_delta)+" · CI 95% ["+d.offline_paired_ci95.map(x=>fmt(x)).join("; ")+"]. Это сравнение на одних и тех же исторических конфигурациях, не онлайн A/B.";
+ const measures=[["Уникальные посетители","users",0],["Запросы","requests",0],["Успешные прогнозы","predictions",0],["Фактические цены","feedback",0],["Посетители с обратной связью","users_with_feedback",0],["Доля обратной связи, %","feedback_rate_pct",1],["Доля 5xx, %","error_rate_pct",2],["p95 времени ответа, мс","p95_latency_ms",1],["MAE на посетителя (после финальной даты)","mae",2]];
+ $("onlineRows").replaceChildren();
+ for(const [label,key,dec] of measures){
+   const tr=document.createElement("tr");tr.append(td(label),td(fmt(data.groups.A[key],dec)),td(fmt(data.groups.B[key],dec)));$("onlineRows").append(tr);
+ }
+ $("balance").textContent="Целевое распределение 50/50. p-value проверки баланса: "+(data.balance_p_value==null?"—":data.balance_p_value.toPrecision(3))+". Требуется "+fmt(data.required_per_group,0)+" посетителей с обратной связью на группу.";
+ $("decision").textContent=decisions[data.decision]||data.decision;
+ $("finalStats").textContent=data.p_value==null?"":"Welch p-value: "+data.p_value.toPrecision(4)+" · ΔMAE: "+fmt(data.delta)+" · CI 95% ["+(data.ci95||[]).map(x=>fmt(x)).join("; ")+"] · защитные метрики: "+(data.guardrails_pass?"пройдены":"не пройдены");
+ $("report").hidden=false;
+}
+async function load(){
+ $("reload").disabled=true;$("status").textContent="Загрузка…";
+ try{
+ const response=await fetch("ab/stats",{headers:{Accept:"application/json"}});
+ if(!response.ok)throw new Error("Не удалось загрузить эксперимент.");
+ const data=await response.json();
+ if(!data.experiment){$("report").hidden=true;$("status").textContent="Эксперимент не настроен.";return;}
+ render(data);
+ $("status").textContent={running:"Идёт набор участников",followup:"Набор завершён, ожидаем цены продажи",finished:"Достигнута дата анализа"}[data.state]||"";
+ }catch(e){$("status").textContent=e.message||"Ошибка загрузки";}
+ finally{$("reload").disabled=false;}
+}
+$("reload").addEventListener("click",load);
+load();
+</script>
+</body></html>

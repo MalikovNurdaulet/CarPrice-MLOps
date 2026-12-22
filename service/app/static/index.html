@@ -83,6 +83,11 @@
     dt { color: var(--muted); }
     dd { margin: 0; font-weight: 650; text-align: right; overflow-wrap: anywhere; }
     .disclaimer { color: var(--muted); margin: auto 0 0; font-size: 11px; line-height: 1.6; }
+    .feedback-section { margin-top: 34px; border: 1px solid var(--line); padding: 20px 24px; }
+    .feedback-form { display: flex; align-items: end; gap: 14px; flex-wrap: wrap; }
+    .feedback-form > div { flex: 1 1 220px; }
+    #feedback-submit { background: var(--accent); color: white; min-height: 43px; }
+    #feedback-submit:disabled { background: #e7e7e7; color: #6c6c6c; cursor: not-allowed; }
     .meta-section { margin-top: 34px; }
     .meta-title { margin: 0 0 10px; font-size: 14px; font-weight: 700; }
     .meta-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; margin: 0; border: 1px solid var(--line); }
@@ -176,6 +181,20 @@
       </section>
     </div>
 
+    <section id="feedback-section" class="feedback-section" hidden aria-labelledby="feedback-title">
+      <h2 class="meta-title" id="feedback-title">Фактическая цена продажи</h2>
+      <p class="notice" id="feedback-estimate" style="margin: 0 0 12px"></p>
+      <form id="feedback-form" class="feedback-form">
+        <div>
+          <label for="actual-price">За сколько удалось продать автомобиль?</label>
+          <input id="actual-price" type="number" min="0.01" max="1000000000" step="0.01" placeholder="Введите фактическую цену" required>
+        </div>
+        <button type="submit" id="feedback-submit">Сохранить цену</button>
+      </form>
+      <p class="helper">Заполняйте только после реальной продажи, в тех же единицах, что и исходный прогноз.</p>
+      <p id="feedback-status" class="notice" role="status" aria-live="polite"></p>
+    </section>
+
     <section class="meta-section" aria-labelledby="catalog-title">
       <h2 class="meta-title" id="catalog-title">Справочник автомобилей</h2>
       <dl class="meta-grid">
@@ -211,6 +230,39 @@
     let catalog = [];
     let ready = false;
     let busy = false;
+    let lastEstimate = null;
+
+    function restoreEstimate() {
+      try {
+        const saved = JSON.parse(localStorage.getItem("carprice_last_estimate"));
+        if (saved && typeof saved.prediction_id === "string") lastEstimate = saved;
+      } catch (_) { /* Storage can be unavailable. */ }
+      showFeedback();
+    }
+
+    function showFeedback() {
+      $("feedback-section").hidden = !lastEstimate;
+      if (lastEstimate) {
+        $("feedback-form").hidden = false;
+        $("feedback-estimate").textContent = "Последняя оценка: " +
+          lastEstimate.car + " · прогноз " + format.format(lastEstimate.price);
+        $("feedback-status").textContent = "";
+      }
+    }
+
+    function saveEstimate(result, vehicle) {
+      if (!result.prediction_id) return;
+      lastEstimate = {
+        prediction_id: result.prediction_id,
+        car: vehicle.brand + ", " + vehicle.year,
+        price: result.price
+      };
+      try {
+        localStorage.setItem("carprice_last_estimate", JSON.stringify(lastEstimate));
+      } catch (_) { /* Feedback still works in this visit. */ }
+      $("actual-price").value = "";
+      showFeedback();
+    }
 
     function displayLabel(key, value) {
       return translations[key]?.[value] ?? String(value);
@@ -228,6 +280,15 @@
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) {
+        if (response.status === 409 && path === "feedback") {
+          throw new Error("Период сбора обратной связи для этой оценки завершён.");
+        }
+        if (response.status === 404 && path === "feedback") {
+          throw new Error("Эта оценка недоступна. Возможно, браузер удалил cookie.");
+        }
+        if (response.status === 422 && path === "feedback") {
+          throw new Error("Введите корректную положительную цену продажи.");
+        }
         if (response.status === 422) {
           throw new Error("Проверьте характеристики автомобиля. Комбинация должна быть в справочнике.");
         }
@@ -349,6 +410,7 @@
         $("summary-transmission").textContent = displayLabel("transmission", body.transmission);
         $("result-details").hidden = false;
         setStatus("Расчёт выполнен.");
+        saveEstimate(result, body);
       } catch (error) {
         setStatus(error.message || "Не удалось рассчитать стоимость.", true);
         $("result-description").textContent = "Не удалось получить оценку. Повторите расчёт.";
@@ -360,6 +422,35 @@
       }
     });
 
+    $("feedback-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!lastEstimate || !$("feedback-form").reportValidity()) return;
+      const id = lastEstimate.prediction_id;
+      const actualPrice = Number($("actual-price").value);
+      $("feedback-submit").disabled = true;
+      $("feedback-status").classList.remove("error");
+      $("feedback-status").textContent = "Сохранение…";
+      try {
+        await requestJson("feedback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prediction_id: id, actual_price: actualPrice })
+        });
+        if (lastEstimate?.prediction_id === id) {
+          lastEstimate = null;
+          try { localStorage.removeItem("carprice_last_estimate"); } catch (_) {}
+          $("feedback-form").hidden = true;
+          $("feedback-status").textContent = "Фактическая цена сохранена. Спасибо!";
+        }
+      } catch (error) {
+        $("feedback-status").classList.add("error");
+        $("feedback-status").textContent = error.message || "Не удалось сохранить цену.";
+      } finally {
+        $("feedback-submit").disabled = false;
+      }
+    });
+
+    restoreEstimate();
     loadCatalog();
   </script>
 </body>
