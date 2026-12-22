@@ -18,3 +18,7 @@ RUN uv sync --locked --no-dev --no-install-project
 COPY training ./training
 
 CMD ["python", "training/train.py"]
+
+RUN mkdir -p /models \
+    && chown 50000:0 /models \
+    && chmod 775 /models

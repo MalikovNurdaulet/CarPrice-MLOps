@@ -40,7 +40,39 @@ services:
 
     profiles:
       - training
+  airflow:
+    build:
+      context: .
+      dockerfile: airflow/Dockerfile
 
+    restart: unless-stopped
+
+    command: standalone
+
+    env_file:
+      - .env
+
+    environment:
+      POSTGRES_HOST: db
+      MODEL_DIR: ${MODEL_DIR:-/models}
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: sqlite:////opt/airflow/airflow.db
+      AIRFLOW__WEBSERVER__WORKERS: "1"
+
+    ports:
+      - "127.0.0.1:${AIRFLOW_PORT:-8082}:8080"
+
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - airflow_data:/opt/airflow
+      - models_data:${MODEL_DIR:-/models}
+
+    depends_on:
+      db:
+        condition: service_healthy
 volumes:
   postgres_data:
   models_data:
+  airflow_data:
