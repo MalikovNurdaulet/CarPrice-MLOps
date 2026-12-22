@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CarPrice — оценка автомобиля</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1d1d1d;
+      --muted: #666;
+      --line: #ddd;
+      --pale: #f7f6f6;
+      --accent: #e2206f;
+      --accent-dark: #b61557;
+      --error: #b42338;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #fff;
+      color: var(--ink);
+      font-family: "Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page { max-width: 1100px; margin: 0 auto; padding: 45px 40px 50px; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 20px; padding-bottom: 16px; border-bottom: 2px solid var(--ink);
+      margin-bottom: 42px;
+    }
+    .brand { font-size: 23px; font-weight: 800; letter-spacing: -1.25px; line-height: 1; }
+    .brand span { color: var(--accent); }
+    .topbar-meta { font-size: 12px; display: flex; align-items: center; gap: 16px; color: var(--muted); }
+    a { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+    a:hover { color: var(--accent-dark); }
+    h1 { font-size: clamp(26px, 3.5vw, 36px); line-height: 1.18; letter-spacing: -0.9px; margin: 0 0 10px; }
+    .subtitle { font-size: 14px; margin: 0 0 30px; color: var(--muted); max-width: 660px; }
+    .layout { display: grid; grid-template-columns: 1.15fr 0.85fr; border: 1px solid var(--line); }
+    .panel { padding: 24px; min-width: 0; }
+    .input-panel { border-right: 1px solid var(--line); }
+    .panel-heading { margin: 0 0 22px; font-size: 15px; font-weight: 700; }
+    fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
+    .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 19px 16px; }
+    label { display: block; margin-bottom: 6px; font-size: 12px; font-weight: 650; color: var(--ink); }
+    input, select {
+      appearance: auto; width: 100%; height: 43px; padding: 0 11px;
+      border: 1px solid #d5d5d5; border-radius: 2px; background-color: #fff;
+      font: inherit; font-size: 14px; color: var(--ink);
+    }
+    select:disabled, input:disabled { background: var(--pale); color: #777; opacity: 1; }
+    .wide { grid-column: 1 / -1; }
+    input:focus-visible, select:focus-visible, a:focus-visible, button:focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    .helper { color: var(--muted); font-size: 11px; margin: 5px 0 0; }
+    button {
+      cursor: pointer; font: inherit; font-size: 13px; font-weight: 700;
+      border: 1px solid transparent; border-radius: 2px; padding: 12px 15px;
+    }
+    #calculate { width: 100%; margin-top: 20px; background: var(--accent); color: #fff; }
+    #calculate:not(:disabled):hover { background: var(--accent-dark); }
+    #calculate:disabled { background: #e7e7e7; color: #6c6c6c; cursor: not-allowed; }
+    #retry { color: var(--accent-dark); background: white; border-color: var(--accent); margin-top: 8px; }
+    .notice { margin: 12px 0 0; color: var(--muted); font-size: 12px; }
+    .notice.error { color: var(--error); }
+    .result-panel {
+      display: flex; flex-direction: column; background: #faf9f9;
+      border-top: 3px solid var(--accent); padding-top: 21px;
+    }
+    .result-label { font-size: 12px; color: var(--muted); margin: 14px 0 5px; }
+    #price {
+      display: block; font-size: clamp(33px, 5.1vw, 53px);
+      font-weight: 750; line-height: 1.12; color: var(--accent-dark);
+      letter-spacing: -1.7px; font-variant-numeric: tabular-nums;
+      overflow-wrap: anywhere; min-height: 62px;
+    }
+    #result-description { font-size: 13px; color: var(--muted); min-height: 45px; margin: 8px 0 24px; }
+    .result-details { border-top: 1px solid var(--line); font-size: 12px; margin: 0 0 22px; }
+    .detail { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid #e6e3e3; }
+    dt { color: var(--muted); }
+    dd { margin: 0; font-weight: 650; text-align: right; overflow-wrap: anywhere; }
+    .disclaimer { color: var(--muted); margin: auto 0 0; font-size: 11px; line-height: 1.6; }
+    .meta-section { margin-top: 34px; }
+    .meta-title { margin: 0 0 10px; font-size: 14px; font-weight: 700; }
+    .meta-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; margin: 0; border: 1px solid var(--line); }
+    .meta-cell { padding: 13px 16px; border-right: 1px solid var(--line); }
+    .meta-cell:last-child { border-right: 0; }
+    .meta-cell dt { font-size: 11px; }
+    .meta-cell dd { margin-top: 5px; text-align: left; font-variant-numeric: tabular-nums; font-size: 18px; }
+    .footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 40px; padding-top: 15px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 700px) {
+      .page { padding: 26px 18px 34px; }
+      .topbar { margin-bottom: 28px; }
+      .topbar-meta { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+      .topbar-meta span { display: none; }
+      .layout { grid-template-columns: 1fr; }
+      .input-panel { border-right: 0; border-bottom: 1px solid var(--line); }
+      .panel { padding: 18px; }
+      .result-panel { padding-top: 15px; }
+      .meta-grid { grid-template-columns: 1fr; }
+      .meta-cell { border-right: 0; border-bottom: 1px solid var(--line); }
+      .meta-cell:last-child { border-bottom: 0; }
+      .footer { flex-direction: column; margin-top: 26px; }
+    }
+    @media (max-width: 380px) {
+      .fields { grid-template-columns: 1fr; }
+      .wide { grid-column: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <div class="brand">Car<span>Price.</span></div>
+      <div class="topbar-meta">
+        <span>Оценка подержанных автомобилей</span>
+        <a href="docs" target="_blank" rel="noopener">API Docs</a>
+      </div>
+    </header>
+    <h1>Узнайте ориентировочную стоимость автомобиля</h1>
+    <p class="subtitle">Выберите характеристики автомобиля из справочника и укажите пробег, чтобы получить прогноз модели.</p>
+
+    <div class="layout">
+      <section class="panel input-panel" aria-labelledby="form-title">
+        <h2 class="panel-heading" id="form-title">Характеристики автомобиля</h2>
+        <form id="car-form">
+          <fieldset id="form-fields" disabled>
+            <div class="fields">
+              <div>
+                <label for="brand">Марка</label>
+                <select id="brand" required></select>
+              </div>
+              <div>
+                <label for="year">Год выпуска</label>
+                <select id="year" required disabled></select>
+              </div>
+              <div>
+                <label for="fuel">Тип топлива</label>
+                <select id="fuel" required disabled></select>
+              </div>
+              <div>
+                <label for="transmission">Коробка передач</label>
+                <select id="transmission" required disabled></select>
+              </div>
+              <div class="wide">
+                <label for="km_driven">Пробег, км</label>
+                <input id="km_driven" type="number" inputmode="numeric" min="0" max="1000000" step="1" placeholder="Например, 85 000" required>
+                <p class="helper">Введите пробег от 0 до 1 000 000 км.</p>
+              </div>
+            </div>
+            <button id="calculate" type="submit" disabled>Рассчитать стоимость</button>
+          </fieldset>
+          <p id="form-status" class="notice" role="status" aria-live="polite">Загрузка справочника автомобилей…</p>
+          <button id="retry" type="button" hidden>Повторить загрузку</button>
+        </form>
+      </section>
+
+      <section class="panel result-panel" aria-labelledby="result-title">
+        <h2 class="panel-heading" id="result-title">Результат оценки</h2>
+        <div aria-live="polite" aria-atomic="true">
+          <p class="result-label">Прогнозируемая стоимость</p>
+          <output id="price" form="car-form">—</output>
+          <p id="result-description">Заполните параметры и нажмите «Рассчитать стоимость».</p>
+        </div>
+        <dl class="result-details" id="result-details" hidden>
+          <div class="detail"><dt>Автомобиль</dt><dd id="summary-car">—</dd></div>
+          <div class="detail"><dt>Пробег</dt><dd id="summary-mileage">—</dd></div>
+          <div class="detail"><dt>Тип топлива</dt><dd id="summary-fuel">—</dd></div>
+          <div class="detail"><dt>Трансмиссия</dt><dd id="summary-transmission">—</dd></div>
+        </dl>
+        <p class="disclaimer">Оценка основана на исторических данных и не гарантирует цену фактической продажи. Валюта исходных данных не подтверждена.</p>
+      </section>
+    </div>
+
+    <section class="meta-section" aria-labelledby="catalog-title">
+      <h2 class="meta-title" id="catalog-title">Справочник автомобилей</h2>
+      <dl class="meta-grid">
+        <div class="meta-cell"><dt>Марки</dt><dd id="brand-count">—</dd></div>
+        <div class="meta-cell"><dt>Годы выпуска</dt><dd id="year-range">—</dd></div>
+        <div class="meta-cell"><dt>Доступные конфигурации</dt><dd id="combo-count">—</dd></div>
+      </dl>
+    </section>
+
+    <footer class="footer">
+      <span>CarPrice · Учебный MLOps-проект</span>
+      <span>Данные: PostgreSQL / cars</span>
+    </footer>
+  </main>
+  <script>
+    const keys = ["brand", "year", "fuel", "transmission"];
+    const labels = {
+      brand: "Выберите марку",
+      year: "Выберите год",
+      fuel: "Выберите топливо",
+      transmission: "Выберите трансмиссию"
+    };
+    const translations = {
+      fuel: { Petrol: "Бензин", Diesel: "Дизель", CNG: "Метан (CNG)", LPG: "Сжиженный газ (LPG)", Electric: "Электричество" },
+      transmission: { Manual: "Механическая", Automatic: "Автоматическая" }
+    };
+    const $ = id => document.getElementById(id);
+    const form = $("car-form");
+    const fieldset = $("form-fields");
+    const calculate = $("calculate");
+    const retry = $("retry");
+    const format = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 });
+    let catalog = [];
+    let ready = false;
+    let busy = false;
+
+    function displayLabel(key, value) {
+      return translations[key]?.[value] ?? String(value);
+    }
+
+    function setStatus(message, isError = false) {
+      $("form-status").textContent = message;
+      $("form-status").classList.toggle("error", isError);
+    }
+
+    async function requestJson(path, options = {}) {
+      const response = await fetch(path, {
+        ...options,
+        headers: { Accept: "application/json", ...options.headers }
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (response.status === 422) {
+          throw new Error("Проверьте характеристики автомобиля. Комбинация должна быть в справочнике.");
+        }
+        if (response.status === 503) {
+          throw new Error("Сервис временно недоступен. Попробуйте позже.");
+        }
+        throw new Error("Не удалось выполнить запрос.");
+      }
+      if (!data) throw new Error("Сервер вернул пустой ответ.");
+      return data;
+    }
+
+    function refreshOptions(startIndex = 0) {
+      for (let i = startIndex; i < keys.length; i++) {
+        const key = keys[i];
+        const select = $(key);
+        const priorKeys = keys.slice(0, i);
+        const parentsChosen = priorKeys.every(parent => $(parent).value !== "");
+        const rows = parentsChosen
+          ? catalog.filter(row => priorKeys.every(parent => String(row[parent]) === $(parent).value))
+          : [];
+        const values = [...new Set(rows.map(row => row[key]))];
+        values.sort((a, b) => key === "year" ? Number(b) - Number(a) : String(displayLabel(key, a)).localeCompare(displayLabel(key, b), "ru"));
+
+        const placeholder = new Option(labels[key], "", true, true);
+        placeholder.disabled = true;
+        select.replaceChildren(placeholder);
+        for (const value of values) {
+          select.add(new Option(displayLabel(key, value), String(value)));
+        }
+        select.disabled = !parentsChosen || values.length === 0;
+      }
+    }
+
+    function updateButton() {
+      calculate.disabled = !ready || busy || !keys.every(key => $(key).value !== "") || !$("km_driven").checkValidity();
+    }
+
+    function resetResult() {
+      $("price").textContent = "—";
+      $("result-description").textContent = "Заполните параметры и нажмите «Рассчитать стоимость».";
+      $("result-details").hidden = true;
+    }
+
+    async function loadCatalog() {
+      ready = false;
+      fieldset.disabled = true;
+      retry.hidden = true;
+      setStatus("Загрузка справочника автомобилей…");
+      try {
+        const data = await requestJson("catalog");
+        if (!Array.isArray(data.combinations) || !data.combinations.length) {
+          throw new Error("В справочнике нет доступных автомобилей.");
+        }
+        catalog = data.combinations;
+        refreshOptions(0);
+        $("brand-count").textContent = format.format(new Set(catalog.map(row => row.brand)).size);
+        const years = catalog.map(row => Number(row.year));
+        $("year-range").textContent = `${Math.min(...years)}–${Math.max(...years)}`;
+        $("combo-count").textContent = format.format(catalog.length);
+        ready = true;
+        fieldset.disabled = false;
+        setStatus("Выберите марку автомобиля.");
+      } catch (error) {
+        setStatus(error.message || "Не удалось загрузить справочник.", true);
+        retry.hidden = false;
+      } finally {
+        updateButton();
+      }
+    }
+
+    keys.forEach((key, index) => {
+      $(key).addEventListener("change", () => {
+        refreshOptions(index + 1);
+        resetResult();
+        setStatus("");
+        updateButton();
+      });
+    });
+    $("km_driven").addEventListener("input", () => {
+      resetResult();
+      setStatus("");
+      updateButton();
+    });
+    retry.addEventListener("click", loadCatalog);
+
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!ready || busy || !form.reportValidity()) return;
+      const body = {
+        brand: $("brand").value,
+        year: Number($("year").value),
+        fuel: $("fuel").value,
+        transmission: $("transmission").value,
+        km_driven: Number($("km_driven").value)
+      };
+
+      busy = true;
+      fieldset.disabled = true;
+      resetResult();
+      calculate.textContent = "Рассчитываем…";
+      setStatus("Выполняется запрос к модели.");
+      updateButton();
+
+      try {
+        const result = await requestJson("predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+        if (typeof result.price !== "number" || !Number.isFinite(result.price)) {
+          throw new Error("Модель вернула некорректную цену.");
+        }
+        $("price").textContent = format.format(result.price);
+        $("result-description").textContent = "Ориентировочная стоимость в единицах исходного датасета.";
+        $("summary-car").textContent = `${body.brand}, ${body.year}`;
+        $("summary-mileage").textContent = `${format.format(body.km_driven)} км`;
+        $("summary-fuel").textContent = displayLabel("fuel", body.fuel);
+        $("summary-transmission").textContent = displayLabel("transmission", body.transmission);
+        $("result-details").hidden = false;
+        setStatus("Расчёт выполнен.");
+      } catch (error) {
+        setStatus(error.message || "Не удалось рассчитать стоимость.", true);
+        $("result-description").textContent = "Не удалось получить оценку. Повторите расчёт.";
+      } finally {
+        busy = false;
+        fieldset.disabled = false;
+        calculate.textContent = "Рассчитать стоимость";
+        updateButton();
+      }
+    });
+
+    loadCatalog();
+  </script>
+</body>
+</html>

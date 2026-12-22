@@ -10,12 +10,21 @@ from app.db import get_connection
 from app.model import get_artifact
 from app.schemas import CarRequest, PredictionResponse
 
+from pathlib import Path
+from fastapi.responses import FileResponse
 
 app = FastAPI(
     title="CarPrice API",
     description="Used car price prediction service",
     version="1.0.0",
 )
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(STATIC_DIR / "index.html")
 
 
 @app.exception_handler(psycopg.Error)
