@@ -16,8 +16,10 @@ COPY service/pyproject.toml service/uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
 
 COPY training ./training
+COPY service/app ./app
 
-CMD ["python", "training/train.py"]
+EXPOSE 8000
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
 RUN mkdir -p /models \
     && chown 50000:0 /models \
